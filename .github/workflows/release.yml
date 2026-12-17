@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore Win10MediaOsd.csproj
+
+      - name: Publish standalone single-file executable
+        run: |
+          dotnet publish Win10MediaOsd.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o out/standalone
+          Copy-Item out/standalone/Win10MediaOsd.exe out/Win10MediaOsd-win-x64-standalone.exe
+
+      - name: Publish framework-dependent build
+        run: |
+          dotnet publish Win10MediaOsd.csproj -c Release -r win-x64 --no-self-contained -o out/framework-dependent
+          Compress-Archive -Path out/framework-dependent/* -DestinationPath out/Win10MediaOsd-win-x64-framework-dependent.zip
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            out/Win10MediaOsd-win-x64-standalone.exe `
+            out/Win10MediaOsd-win-x64-framework-dependent.zip `
+            --title "Win10MediaOSD ${{ github.ref_name }}" `
+            --generate-notes

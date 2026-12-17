@@ -31,6 +31,13 @@ Measured on a release build (`Win10MediaOsd.exe`, 5-second idle window):
 
 When hidden, all timers are stopped and the offscreen bitmap surface is released.
 
+## Download
+Grab the latest build from [Releases](https://github.com/puppypowerjeff/Win10MediaOSD/releases/latest):
+- **`Win10MediaOsd-win-x64-standalone.exe`** *(Recommended)* — Single-file executable; works out of the box with no .NET installation required.
+- **`Win10MediaOsd-win-x64-framework-dependent.zip`** — Tiny build for systems that already have the .NET 9 Desktop Runtime installed.
+
+Right-click the system tray icon and enable **Start with Windows** if you want it to launch on sign-in.
+
 ## Requirements
 - Windows 10 or Windows 11
 - [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0) (to run the framework-dependent build) or [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) (to build from source)
