@@ -6,7 +6,7 @@
 
 Restores the classic **Windows 10 top-left Media + Volume OSD** on Windows 11 — built in native C# / .NET 9 with a strict focus on **0.00% idle CPU**, **minimal RAM**, and **zero focus stealing** in games or full-screen apps.
 
-> **Note:** This app was made with AI.
+> **Note:** This app was built with **Antigravity (Gemini)**.
 
 ## Features
 - **Classic Top-Left Flyout**: Appears at the top-left of your primary screen when you change volume or press media keys (`Play/Pause`, `Next`, `Previous`, `Stop`, `Mute`, `Volume Up/Down`).
