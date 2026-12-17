@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows10.0.22621.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Optimize>true</Optimize>
+    <TieredPGO>true</TieredPGO>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <AssemblyName>Win10MediaOsd</AssemblyName>
+    <RootNamespace>Win10MediaOsd</RootNamespace>
+    <Version>1.0.0</Version>
+    <Authors>puppypowerjeff</Authors>
+    <Product>Win10MediaOsd</Product>
+    <Description>Ultra-lightweight, event-driven Windows 10-style top-left Media and Volume OSD for Windows 11.</Description>
+    <RepositoryUrl>https://github.com/puppypowerjeff/Win10MediaOSD</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/puppypowerjeff/Win10MediaOSD</PackageProjectUrl>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+</Project>
