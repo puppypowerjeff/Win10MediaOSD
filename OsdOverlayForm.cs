@@ -32,6 +32,10 @@ internal sealed class OsdOverlayForm : Form
     private const int FadeInMs = 110;
     private const int FadeOutMs = 200;
     private const int AutoHideMs = 2600;
+    private const int AutoHideLongTitleMs = 3500;
+    private const int MarqueePauseStartMs = 900;
+    private const int MarqueePauseEndMs = 1100;
+    private const float MarqueeSpeedLogicalPxPerSec = 48f;
     private const int ShadowPad = 10;
 
     private readonly AudioVolumeService _audioService;
@@ -43,6 +47,10 @@ internal sealed class OsdOverlayForm : Form
     private bool _isMuted;
     private MediaInfo _mediaInfo = MediaInfo.Empty;
     private Bitmap? _albumArt;
+    private string _lastTitle = string.Empty;
+    private int _titleScrollMax;
+    private int _marqueeOffsetPx;
+    private long _marqueeStartTicks;
 
     private OsdState _state = OsdState.Hidden;
     private byte _currentAlpha;
@@ -181,6 +189,14 @@ internal sealed class OsdOverlayForm : Form
             }
         }
 
+        if (!string.Equals(info.Title, _lastTitle, StringComparison.Ordinal))
+        {
+            _lastTitle = info.Title;
+            _marqueeOffsetPx = 0;
+            _titleScrollMax = 0;
+            _marqueeStartTicks = Environment.TickCount64;
+        }
+
         _mediaInfo = info;
         _bitmapDirty = true;
 
@@ -198,6 +214,12 @@ internal sealed class OsdOverlayForm : Form
 
     private void ShowOrRefresh()
     {
+        if (_state == OsdState.Hidden)
+        {
+            _marqueeOffsetPx = 0;
+            _marqueeStartTicks = Environment.TickCount64;
+        }
+
         bool wasDirty = _bitmapDirty || _cachedBitmap is null || _cachedHBitmap == IntPtr.Zero;
         EnsureBitmap();
 
@@ -212,9 +234,18 @@ internal sealed class OsdOverlayForm : Form
             PushLayeredFrame(_currentAlpha, showWindow: false);
             StartFade(OsdState.FadingIn);
         }
-        else if (wasDirty || _state == OsdState.FadingIn)
+        else
         {
-            PushLayeredFrame(_currentAlpha, showWindow: false);
+            if (wasDirty || _state == OsdState.FadingIn)
+            {
+                PushLayeredFrame(_currentAlpha, showWindow: false);
+            }
+
+            if (_state == OsdState.Visible && _titleScrollMax > 0 && !_animTimer.Enabled)
+            {
+                _marqueeStartTicks = Environment.TickCount64;
+                _animTimer.Start();
+            }
         }
 
         ResetAutoHideTimer();
@@ -233,13 +264,15 @@ internal sealed class OsdOverlayForm : Form
         _hideTimer.Stop();
         if (!_isMouseInside && !_isDraggingVolume)
         {
+            _hideTimer.Interval = _titleScrollMax > 0 ? AutoHideLongTitleMs : AutoHideMs;
             _hideTimer.Start();
         }
     }
 
     private void OnAnimTick(object? sender, EventArgs e)
     {
-        long elapsed = Environment.TickCount64 - _animStartTicks;
+        long now = Environment.TickCount64;
+        long elapsed = now - _animStartTicks;
 
         if (_state == OsdState.FadingIn)
         {
@@ -252,7 +285,49 @@ internal sealed class OsdOverlayForm : Form
             {
                 _currentAlpha = 255;
                 _state = OsdState.Visible;
+                if (_titleScrollMax > 0)
+                {
+                    _marqueeStartTicks = now;
+                }
+                else
+                {
+                    _animTimer.Stop();
+                }
+            }
+        }
+        else if (_state == OsdState.Visible)
+        {
+            if (_titleScrollMax <= 0)
+            {
                 _animTimer.Stop();
+                return;
+            }
+
+            int scrollMs = Math.Max(300, (int)Math.Round(_titleScrollMax / (MarqueeSpeedLogicalPxPerSec * DpiScale) * 1000f));
+            int cycleMs = MarqueePauseStartMs + scrollMs + MarqueePauseEndMs;
+            int cyclePos = (int)((now - _marqueeStartTicks) % cycleMs);
+
+            int newOffset;
+            if (cyclePos < MarqueePauseStartMs)
+            {
+                newOffset = 0;
+            }
+            else if (cyclePos < MarqueePauseStartMs + scrollMs)
+            {
+                float progress = (cyclePos - MarqueePauseStartMs) / (float)scrollMs;
+                newOffset = (int)Math.Round(_titleScrollMax * progress);
+            }
+            else
+            {
+                newOffset = _titleScrollMax;
+            }
+
+            if (newOffset != _marqueeOffsetPx)
+            {
+                _marqueeOffsetPx = newOffset;
+                _bitmapDirty = true;
+                EnsureBitmap();
+                PushLayeredFrame(_currentAlpha, showWindow: false);
             }
         }
         else if (_state == OsdState.FadingOut)
@@ -271,6 +346,8 @@ internal sealed class OsdOverlayForm : Form
                 _isMouseInside = false;
                 _isDraggingVolume = false;
                 _hoveredTarget = HitTarget.None;
+                _marqueeOffsetPx = 0;
+                _titleScrollMax = 0;
 
                 NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
                 ReleaseOffscreenSurface();
@@ -581,8 +658,25 @@ internal sealed class OsdOverlayForm : Form
 
         int textX = artRect.Right + S(16);
         int textW = panel.Right - S(14) - textX;
+        var titleRect = new RectangleF(textX, artRect.Top + S(2), textW, S(26));
 
-        g.DrawString(_mediaInfo.Title, res.TitleFont, res.WhiteBrush, new RectangleF(textX, artRect.Top + S(2), textW, S(26)), res.EllipsisFormat);
+        float measuredTitleWidth = g.MeasureString(_mediaInfo.Title, res.TitleFont, PointF.Empty, res.NoWrapFormat).Width;
+        _titleScrollMax = measuredTitleWidth > textW + 1f
+            ? (int)Math.Ceiling(measuredTitleWidth - textW + S(4))
+            : 0;
+
+        if (_titleScrollMax > 0)
+        {
+            int clampedOffset = Math.Clamp(_marqueeOffsetPx, 0, _titleScrollMax);
+            GraphicsState titleClip = g.Save();
+            g.SetClip(titleRect);
+            g.DrawString(_mediaInfo.Title, res.TitleFont, res.WhiteBrush, textX - clampedOffset, titleRect.Y, res.NoWrapFormat);
+            g.Restore(titleClip);
+        }
+        else
+        {
+            g.DrawString(_mediaInfo.Title, res.TitleFont, res.WhiteBrush, titleRect, res.EllipsisFormat);
+        }
 
         if (!string.IsNullOrEmpty(_mediaInfo.Artist))
         {
@@ -842,6 +936,7 @@ internal sealed class OsdOverlayForm : Form
 
         public StringFormat CenterFormat { get; }
         public StringFormat EllipsisFormat { get; }
+        public StringFormat NoWrapFormat { get; }
 
         public SolidBrush[] ShadowBrushes { get; }
         public SolidBrush CardBgBrush { get; }
@@ -876,6 +971,8 @@ internal sealed class OsdOverlayForm : Form
 
             CenterFormat = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             EllipsisFormat = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+            NoWrapFormat = (StringFormat)StringFormat.GenericTypographic.Clone();
+            NoWrapFormat.FormatFlags |= StringFormatFlags.NoWrap;
 
             ShadowBrushes =
             [
@@ -917,6 +1014,7 @@ internal sealed class OsdOverlayForm : Form
 
             CenterFormat.Dispose();
             EllipsisFormat.Dispose();
+            NoWrapFormat.Dispose();
 
             foreach (SolidBrush b in ShadowBrushes) b.Dispose();
             CardBgBrush.Dispose();
